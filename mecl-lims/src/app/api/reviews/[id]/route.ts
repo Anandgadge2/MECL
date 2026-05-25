@@ -9,6 +9,8 @@ const reviewActionSchema = z.object({
   comments: z.string().min(3, 'Comments/Reason must be at least 3 characters')
 });
 
+type PrismaTransactionClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -88,7 +90,7 @@ export async function PUT(
       return apiError('Already processed', [{ message: 'This review request has already been processed.' }], 400);
     }
 
-    const processedReview = await prisma.$transaction(async (tx) => {
+    const processedReview = await prisma.$transaction(async (tx: PrismaTransactionClient) => {
       if (action === 'Approve') {
         // 1. Update review request
         const rev = await tx.reviewRequest.update({
