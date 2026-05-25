@@ -65,7 +65,7 @@ export async function PUT(
 
     const result = reviewActionSchema.safeParse(body);
     if (!result.success) {
-      const errorDetail = result.error.errors.map(err => ({
+      const errorDetail = result.error.issues.map(err => ({
         field: String(err.path[0]),
         message: err.message
       }));

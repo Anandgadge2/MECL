@@ -88,7 +88,7 @@ export async function PUT(
     // Validate inputs
     const result = userUpdateSchema.safeParse(body);
     if (!result.success) {
-      const errorDetail = result.error.errors.map(err => ({
+      const errorDetail = result.error.issues.map(err => ({
         field: String(err.path[0]),
         message: err.message
       }));
