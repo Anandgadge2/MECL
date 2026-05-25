@@ -159,13 +159,22 @@ export async function PUT(
       }
     });
 
+    // Extract user info from headers for auditing
+    const userName = request.headers.get('x-user-username') || 'SYSTEM';
+    const rolesStr = request.headers.get('x-user-roles') || '[]';
+    const userRole = JSON.parse(rolesStr)[0] || 'SYSTEM';
+
     // Write audit log
     await prisma.auditLog.create({
       data: {
-        userId,
+        userId: userId === 'SYSTEM' ? null : userId,
+        userName,
+        userRole,
         action: action === 'Approve' ? 'APPROVE_REVIEW' : 'RETURN_REVIEW',
         module: 'RESULTS_REVIEW',
-        details: `Processed review for worksheet ${reviewRequest.worksheetId}. Action: ${action}`,
+        entityName: 'ReviewRequest',
+        recordId: id,
+        newValues: JSON.stringify({ details: `Processed review for worksheet ${reviewRequest.worksheetId}. Action: ${action}` }),
         ipAddress: request.headers.get('x-forwarded-for') || '127.0.0.1'
       }
     });

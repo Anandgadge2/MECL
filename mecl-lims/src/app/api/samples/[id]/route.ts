@@ -111,13 +111,22 @@ export async function DELETE(
       return r;
     });
 
+    // Extract user info from headers for auditing
+    const userName = request.headers.get('x-user-username') || 'SYSTEM';
+    const rolesStr = request.headers.get('x-user-roles') || '[]';
+    const userRole = JSON.parse(rolesStr)[0] || 'SYSTEM';
+
     // Write audit log
     await prisma.auditLog.create({
       data: {
-        userId,
+        userId: userId === 'SYSTEM' ? null : userId,
+        userName,
+        userRole,
         action: 'CANCEL_REGISTRATION',
         module: 'SAMPLE_REGISTRATION',
-        details: `Cancelled sample registration batch ${reg.registrationNumber}. Reason: ${cancellationReason}`,
+        entityName: 'SampleRegistration',
+        recordId: id,
+        newValues: JSON.stringify({ details: `Cancelled sample registration batch ${reg.registrationNumber}. Reason: ${cancellationReason}` }),
         ipAddress: request.headers.get('x-forwarded-for') || '127.0.0.1'
       }
     });

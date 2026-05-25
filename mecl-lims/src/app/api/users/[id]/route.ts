@@ -132,13 +132,23 @@ export async function PUT(
       return u;
     });
 
+    // Extract user info from headers for auditing
+    const userIdVal = request.headers.get('x-user-id');
+    const userNameVal = request.headers.get('x-user-username') || 'SYSTEM';
+    const rolesStrVal = request.headers.get('x-user-roles') || '[]';
+    const userRoleVal = JSON.parse(rolesStrVal)[0] || 'SYSTEM';
+
     // Write audit log
     await prisma.auditLog.create({
       data: {
-        userId: request.headers.get('x-user-id') || id,
+        userId: userIdVal,
+        userName: userNameVal,
+        userRole: userRoleVal,
         action: 'UPDATE_USER',
         module: 'USER_MANAGEMENT',
-        details: `Updated details and roles for user ${userExists.username} (${userExists.employeeCode})`,
+        entityName: 'User',
+        recordId: id,
+        newValues: JSON.stringify({ details: `Updated details and roles for user ${userExists.username} (${userExists.employeeCode})` }),
         ipAddress: request.headers.get('x-forwarded-for') || '127.0.0.1'
       }
     });
@@ -180,13 +190,22 @@ export async function DELETE(
       }
     });
 
+    // Extract user info from headers for auditing
+    const reqUserName = request.headers.get('x-user-username') || 'SYSTEM';
+    const reqRolesStr = request.headers.get('x-user-roles') || '[]';
+    const reqUserRole = JSON.parse(reqRolesStr)[0] || 'SYSTEM';
+
     // Write audit log
     await prisma.auditLog.create({
       data: {
-        userId: requestingUserId || id,
+        userId: requestingUserId,
+        userName: reqUserName,
+        userRole: reqUserRole,
         action: 'DELETE_USER',
         module: 'USER_MANAGEMENT',
-        details: `Soft deleted user ${user.username} (${user.employeeCode})`,
+        entityName: 'User',
+        recordId: id,
+        newValues: JSON.stringify({ details: `Soft deleted user ${user.username} (${user.employeeCode})` }),
         ipAddress: request.headers.get('x-forwarded-for') || '127.0.0.1'
       }
     });

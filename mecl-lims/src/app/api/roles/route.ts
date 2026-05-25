@@ -104,13 +104,23 @@ export async function POST(request: NextRequest) {
       return role;
     });
 
+    // Extract user info from headers for auditing
+    const userIdVal = request.headers.get('x-user-id');
+    const userNameVal = request.headers.get('x-user-username') || 'SYSTEM';
+    const rolesStrVal = request.headers.get('x-user-roles') || '[]';
+    const userRoleVal = JSON.parse(rolesStrVal)[0] || 'SYSTEM';
+
     // Write audit log
     await prisma.auditLog.create({
       data: {
-        userId: request.headers.get('x-user-id') || 'SYSTEM',
+        userId: userIdVal,
+        userName: userNameVal,
+        userRole: userRoleVal,
         action: 'CREATE_ROLE',
         module: 'ROLE_MANAGEMENT',
-        details: `Created new security role ${code} (${name}) with ${permissionIds.length} permissions`,
+        entityName: 'Role',
+        recordId: newRole.id,
+        newValues: JSON.stringify({ details: `Created new security role ${code} (${name}) with ${permissionIds.length} permissions` }),
         ipAddress: request.headers.get('x-forwarded-for') || '127.0.0.1'
       }
     });

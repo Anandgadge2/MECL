@@ -178,13 +178,22 @@ export async function PATCH(
       return ws;
     });
 
+    // Extract user info from headers for auditing
+    const userName = request.headers.get('x-user-username') || 'SYSTEM';
+    const rolesStr = request.headers.get('x-user-roles') || '[]';
+    const userRole = JSON.parse(rolesStr)[0] || 'SYSTEM';
+
     // Write audit log
     await prisma.auditLog.create({
       data: {
-        userId,
+        userId: userId === 'SYSTEM' ? null : userId,
+        userName,
+        userRole,
         action: 'SUBMIT_WORKSHEET',
         module: 'RESULTS_ENTRY',
-        details: `Submitted chemist worksheet ${id} for review.`,
+        entityName: 'Worksheet',
+        recordId: id,
+        newValues: JSON.stringify({ details: `Submitted chemist worksheet ${id} for review.` }),
         ipAddress: request.headers.get('x-forwarded-for') || '127.0.0.1'
       }
     });

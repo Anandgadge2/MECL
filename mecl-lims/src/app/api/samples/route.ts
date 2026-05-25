@@ -213,13 +213,22 @@ export async function POST(request: NextRequest) {
       return reg;
     });
 
+    // Extract user info from headers for auditing
+    const userName = request.headers.get('x-user-username') || 'SYSTEM';
+    const rolesStr = request.headers.get('x-user-roles') || '[]';
+    const userRole = JSON.parse(rolesStr)[0] || 'SYSTEM';
+
     // Write audit log
     await prisma.auditLog.create({
       data: {
-        userId,
+        userId: userId === 'SYSTEM' ? null : userId,
+        userName,
+        userRole,
         action: 'CREATE_REGISTRATION',
         module: 'SAMPLE_REGISTRATION',
-        details: `Registered sample batch ${registrationNumber} with ${data.numberOfSamples} samples.`,
+        entityName: 'SampleRegistration',
+        recordId: newRegistration.id,
+        newValues: JSON.stringify({ details: `Registered sample batch ${registrationNumber} with ${data.numberOfSamples} samples.` }),
         ipAddress: request.headers.get('x-forwarded-for') || '127.0.0.1'
       }
     });

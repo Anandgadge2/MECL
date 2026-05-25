@@ -116,13 +116,23 @@ export async function PUT(
       return r;
     });
 
+    // Extract user info from headers for auditing
+    const userIdVal = request.headers.get('x-user-id');
+    const userNameVal = request.headers.get('x-user-username') || 'SYSTEM';
+    const rolesStrVal = request.headers.get('x-user-roles') || '[]';
+    const userRoleVal = JSON.parse(rolesStrVal)[0] || 'SYSTEM';
+
     // Write audit log
     await prisma.auditLog.create({
       data: {
-        userId: request.headers.get('x-user-id') || 'SYSTEM',
+        userId: userIdVal,
+        userName: userNameVal,
+        userRole: userRoleVal,
         action: 'UPDATE_ROLE',
         module: 'ROLE_MANAGEMENT',
-        details: `Updated details and permissions for role ${roleExists.code} (${name})`,
+        entityName: 'Role',
+        recordId: id,
+        newValues: JSON.stringify({ details: `Updated details and permissions for role ${roleExists.code} (${name})` }),
         ipAddress: request.headers.get('x-forwarded-for') || '127.0.0.1'
       }
     });
@@ -169,13 +179,23 @@ export async function DELETE(
     // Hard delete role
     await prisma.role.delete({ where: { id } });
 
+    // Extract user info from headers for auditing
+    const reqUserId = request.headers.get('x-user-id');
+    const reqUserName = request.headers.get('x-user-username') || 'SYSTEM';
+    const reqRolesStr = request.headers.get('x-user-roles') || '[]';
+    const reqUserRole = JSON.parse(reqRolesStr)[0] || 'SYSTEM';
+
     // Write audit log
     await prisma.auditLog.create({
       data: {
-        userId: request.headers.get('x-user-id') || 'SYSTEM',
+        userId: reqUserId,
+        userName: reqUserName,
+        userRole: reqUserRole,
         action: 'DELETE_ROLE',
         module: 'ROLE_MANAGEMENT',
-        details: `Hard deleted role ${role.code} (${role.name})`,
+        entityName: 'Role',
+        recordId: id,
+        newValues: JSON.stringify({ details: `Hard deleted role ${role.code} (${role.name})` }),
         ipAddress: request.headers.get('x-forwarded-for') || '127.0.0.1'
       }
     });

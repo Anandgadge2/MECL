@@ -202,13 +202,23 @@ export async function POST(request: NextRequest) {
       return user;
     });
 
+    // Extract user info from headers for auditing
+    const userIdVal = request.headers.get('x-user-id');
+    const userNameVal = request.headers.get('x-user-username') || 'SYSTEM';
+    const rolesStrVal = request.headers.get('x-user-roles') || '[]';
+    const userRoleVal = JSON.parse(rolesStrVal)[0] || 'SYSTEM';
+
     // Audit log helper (optional, can be integrated or just raw inserted)
     await prisma.auditLog.create({
       data: {
-        userId: request.headers.get('x-user-id') || newUser.id,
+        userId: userIdVal,
+        userName: userNameVal,
+        userRole: userRoleVal,
         action: 'CREATE_USER',
         module: 'USER_MANAGEMENT',
-        details: `Created user ${username} (${employeeCode})`,
+        entityName: 'User',
+        recordId: newUser.id,
+        newValues: JSON.stringify({ details: `Created user ${username} (${employeeCode})` }),
         ipAddress: request.headers.get('x-forwarded-for') || '127.0.0.1'
       }
     });
