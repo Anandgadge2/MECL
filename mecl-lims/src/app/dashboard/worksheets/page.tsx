@@ -11,6 +11,7 @@ import {
   ChevronLeft, 
   Loader2, 
   AlertTriangle,
+  CheckCircle,
   FolderOpen
 } from 'lucide-react';
 import { toast } from 'react-toastify';

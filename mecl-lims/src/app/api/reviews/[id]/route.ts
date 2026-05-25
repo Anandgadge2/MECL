@@ -116,11 +116,31 @@ export async function PUT(
           data: { status: 'Reviewed' }
         });
 
-        // 4. Create Approval Request for Approving Authority
+        // 4. Find Approving Authority (APPROVER) to assign
+        const approver = await tx.user.findFirst({
+          where: {
+            userRoles: {
+              some: {
+                role: {
+                  code: 'APPROVER'
+                }
+              }
+            },
+            isActive: true,
+            isDeleted: false
+          }
+        });
+
+        if (!approver) {
+          throw new Error('No active Approving Authority (APPROVER) found in the system.');
+        }
+
+        // 5. Create Approval Request for Approving Authority
         await tx.approvalRequest.create({
           data: {
             reviewRequestId: id,
             worksheetId: reviewRequest.worksheetId,
+            approverId: approver.id,
             status: 'Pending',
             createdAt: new Date()
           }

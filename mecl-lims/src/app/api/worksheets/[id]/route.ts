@@ -160,10 +160,30 @@ export async function PATCH(
         }
       });
 
-      // 2. Create Review Request
+      // 2. Find Reviewing Authority (REVIEWER) to assign
+      const reviewer = await tx.user.findFirst({
+        where: {
+          userRoles: {
+            some: {
+              role: {
+                code: 'REVIEWER'
+              }
+            }
+          },
+          isActive: true,
+          isDeleted: false
+        }
+      });
+
+      if (!reviewer) {
+        throw new Error('No active Reviewing Authority (REVIEWER) found in the system.');
+      }
+
+      // 3. Create Review Request
       await tx.reviewRequest.create({
         data: {
           worksheetId: id,
+          reviewerId: reviewer.id,
           status: 'Pending',
           createdAt: new Date()
         }
