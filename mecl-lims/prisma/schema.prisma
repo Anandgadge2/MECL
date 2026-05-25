@@ -1,0 +1,1122 @@
+// MECL LIMS — Prisma Schema
+// PostgreSQL Normalized Schema for Mineral Exploration and Consultancy Limited Style Lab Workflow
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==========================================
+// 1. AUTHENTICATION & AUTHORIZATION
+// ==========================================
+
+model User {
+  id                   String        @id @default(uuid())
+  employeeCode         String        @unique @map("employee_code")
+  username             String        @unique
+  email                String        @unique
+  passwordHash         String        @map("password_hash")
+  firstName            String        @map("first_name")
+  lastName             String        @map("last_name")
+  phone                String?
+  designation          String?
+  department           String?
+  profilePhotoPath     String?       @map("profile_photo_path")
+  scannedSignaturePath String?       @map("scanned_signature_path")
+  isActive             Boolean       @default(true) @map("is_active")
+  isLocked             Boolean       @default(false) @map("is_locked")
+  failedLoginAttempts  Int           @default(0) @map("failed_login_attempts")
+  lastLoginAt          DateTime?     @map("last_login_at")
+  passwordChangedAt    DateTime?     @map("password_changed_at")
+  refreshToken         String?       @map("refresh_token")
+  refreshTokenExpiry   DateTime?     @map("refresh_token_expiry")
+  
+  // Auditing
+  createdAt            DateTime      @default(now()) @map("created_at")
+  updatedAt            DateTime      @updatedAt @map("updated_at")
+  createdBy            String?       @map("created_by")
+  updatedBy            String?       @map("updated_by")
+  isDeleted            Boolean       @default(false) @map("is_deleted")
+
+  // Relations
+  userRoles            UserRole[]
+  jobAllotments        JobAllotment[]
+  submittedWorksheets  Worksheet[]   @relation("SubmittedBy")
+  reviewedRequests     ReviewRequest[]
+  approvedRequests     ApprovalRequest[]
+  testedReports        TestReport[]  @relation("TestedBy")
+  reviewedReports      TestReport[]  @relation("ReviewedBy")
+  approvedReports      TestReport[]  @relation("ApprovedBy")
+  cancelledRegistrations SampleRegistration[] @relation("CancelledBy")
+  auditLogs            AuditLog[]
+  notifications        Notification[]
+  supportTickets       SupportTicket[] @relation("ReportedBy")
+  assignedTickets      SupportTicket[] @relation("AssignedTo")
+  ticketComments       TicketComment[]
+  changeRequests       ChangeRequest[] @relation("RequestedBy")
+  approvedCRs          ChangeRequest[] @relation("ApprovedBy")
+  documents            Document[]
+  inventoryTx          InventoryTransaction[]
+
+  @@map("users")
+  @@index([username])
+  @@index([email])
+}
+
+model Role {
+  id             String           @id @default(uuid())
+  code           String           @unique
+  name           String
+  description    String?
+  isActive       Boolean          @default(true) @map("is_active")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  userRoles      UserRole[]
+  rolePermissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id             String           @id @default(uuid())
+  code           String           @unique
+  module         String
+  name           String
+  description    String?
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String     @id @default(uuid())
+  roleId       String     @map("role_id")
+  permissionId String     @map("permission_id")
+  
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  id       String @id @default(uuid())
+  userId   String @map("user_id")
+  roleId   String @map("role_id")
+  
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role     Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@map("user_roles")
+}
+
+// ==========================================
+// 2. CUSTOMER & MASTER DATA
+// ==========================================
+
+model Customer {
+  id           String            @id @default(uuid())
+  customerCode String            @unique @map("customer_code")
+  name         String
+  email        String?
+  phone        String?
+  gstNumber    String?           @map("gst_number")
+  panNumber    String?           @map("pan_number")
+  website      String?
+  isActive     Boolean           @default(true) @map("is_active")
+  isDeleted    Boolean           @default(false) @map("is_deleted")
+  
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+  createdBy    String?           @map("created_by")
+  updatedBy    String?           @map("updated_by")
+
+  addresses    CustomerAddress[]
+  contacts     CustomerContact[]
+  registrations SampleRegistration[]
+
+  @@map("customers")
+  @@index([customerCode])
+  @@index([name])
+}
+
+model CustomerAddress {
+  id          String   @id @default(uuid())
+  customerId  String   @map("customer_id")
+  addressType String   @map("address_type") // Billing / Shipping / Registered
+  addressLine1 String  @map("address_line1")
+  addressLine2 String? @map("address_line2")
+  city        String
+  state       String
+  pincode     String
+  country     String   @default("India")
+  isPrimary   Boolean  @default(false) @map("is_primary")
+  isActive    Boolean  @default(true) @map("is_active")
+  isDeleted   Boolean  @default(false) @map("is_deleted")
+  
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  registrations SampleRegistration[]
+
+  @@map("customer_addresses")
+}
+
+model CustomerContact {
+  id          String   @id @default(uuid())
+  customerId  String   @map("customer_id")
+  name        String
+  designation String?
+  email       String?
+  phone       String?
+  mobile      String?
+  isPrimary   Boolean  @default(false) @map("is_primary")
+  isActive    Boolean  @default(true) @map("is_active")
+  isDeleted   Boolean  @default(false) @map("is_deleted")
+  
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  registrations SampleRegistration[]
+
+  @@map("customer_contacts")
+}
+
+model SampleType {
+  id          String           @id @default(uuid())
+  code        String           @unique
+  name        String
+  description String?
+  isActive    Boolean          @default(true) @map("is_active")
+  isDeleted   Boolean          @default(false) @map("is_deleted")
+  
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  parameterGroups        ParameterGroup[]
+  sampleRegistrations    SampleRegistration[]
+  detectionTemplates     DetectionLimitTemplate[]
+
+  @@map("sample_types")
+}
+
+model Parameter {
+  id                  String           @id @default(uuid())
+  code                String           @unique
+  name                String
+  unitOfMeasurementId String           @map("unit_of_measurement_id")
+  testMethodId        String           @map("test_method_id")
+  isNabl              Boolean          @default(false) @map("is_nabl")
+  defaultDetectionLimit String?        @map("default_detection_limit")
+  resultType          String           @map("result_type") // Numeric / Text / Mixed
+  displayOrder        Int              @default(0) @map("display_order")
+  isActive            Boolean          @default(true) @map("is_active")
+  isDeleted           Boolean          @default(false) @map("is_deleted")
+  
+  createdAt           DateTime         @default(now()) @map("created_at")
+  updatedAt           DateTime         @updatedAt @map("updated_at")
+
+  unit                UnitOfMeasurement @relation(fields: [unitOfMeasurementId], references: [id])
+  testMethod          TestMethod        @relation(fields: [testMethodId], references: [id])
+  
+  groupItems          ParameterGroupItem[]
+  sampleParameters    SampleRegistrationParameter[]
+  jobItems            JobAllotmentItem[]
+  worksheets          Worksheet[]
+  reportItems         TestReportItem[]
+  detectionTemplates  DetectionLimitTemplate[]
+  nablScope           NablScopeParameter[]
+  qualityTests        QualityTest[]
+
+  @@map("parameters")
+}
+
+model ParameterGroup {
+  id           String               @id @default(uuid())
+  sampleTypeId String               @map("sample_type_id")
+  name         String
+  description  String?
+  isActive     Boolean              @default(true) @map("is_active")
+  isDeleted    Boolean              @default(false) @map("is_deleted")
+  
+  createdAt    DateTime             @default(now()) @map("created_at")
+  updatedAt    DateTime             @updatedAt @map("updated_at")
+
+  sampleType   SampleType           @relation(fields: [sampleTypeId], references: [id])
+  groupItems   ParameterGroupItem[]
+
+  @@map("parameter_groups")
+}
+
+model ParameterGroupItem {
+  id               String         @id @default(uuid())
+  parameterGroupId String         @map("parameter_group_id")
+  parameterId      String         @map("parameter_id")
+  displayOrder     Int            @default(0) @map("display_order")
+
+  group            ParameterGroup @relation(fields: [parameterGroupId], references: [id], onDelete: Cascade)
+  parameter        Parameter      @relation(fields: [parameterId], references: [id], onDelete: Cascade)
+
+  @@unique([parameterGroupId, parameterId])
+  @@map("parameter_group_items")
+}
+
+model TestMethod {
+  id                String      @id @default(uuid())
+  code              String      @unique
+  name              String
+  description       String?
+  standardReference String?     @map("standard_reference")
+  isActive          Boolean     @default(true) @map("is_active")
+  isDeleted         Boolean     @default(false) @map("is_deleted")
+  
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  parameters        Parameter[]
+  worksheets        Worksheet[]
+
+  @@map("test_methods")
+}
+
+model Area {
+  id        String    @id @default(uuid())
+  code      String    @unique
+  name      String
+  isActive  Boolean   @default(true) @map("is_active")
+  isDeleted Boolean   @default(false) @map("is_deleted")
+  
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  projects  Project[]
+  registrations SampleRegistration[]
+
+  @@map("areas")
+}
+
+model Project {
+  id          String   @id @default(uuid())
+  areaId      String   @map("area_id")
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  isDeleted   Boolean  @default(false) @map("is_deleted")
+  
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  area        Area     @relation(fields: [areaId], references: [id])
+  registrations SampleRegistration[]
+
+  @@map("projects")
+}
+
+model SampleCondition {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  isDeleted   Boolean  @default(false) @map("is_deleted")
+  
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  registrations SampleRegistration[]
+
+  @@map("sample_conditions")
+}
+
+model UnitOfMeasurement {
+  id        String      @id @default(uuid())
+  code      String      @unique
+  name      String
+  symbol    String?
+  isActive  Boolean     @default(true) @map("is_active")
+  isDeleted Boolean     @default(false) @map("is_deleted")
+  
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+
+  parameters Parameter[]
+  results    WorksheetResult[]
+
+  @@map("units_of_measurement")
+}
+
+model DetectionLimitTemplate {
+  id                  String     @id @default(uuid())
+  parameterId         String     @map("parameter_id")
+  sampleTypeId        String     @map("sample_type_id")
+  detectionLimitValue String     @map("detection_limit_value")
+  isActive            Boolean    @default(true) @map("is_active")
+  
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
+
+  parameter           Parameter  @relation(fields: [parameterId], references: [id])
+  sampleType          SampleType @relation(fields: [sampleTypeId], references: [id])
+
+  @@map("detection_limit_templates")
+}
+
+model SopDocument {
+  id             String   @id @default(uuid())
+  title          String
+  documentNumber String   @unique @map("document_number")
+  version        String
+  filePath       String   @map("file_path")
+  fileType       String   @map("file_type")
+  effectiveDate  DateTime @map("effective_date")
+  isActive       Boolean  @default(true) @map("is_active")
+  isDeleted      Boolean  @default(false) @map("is_deleted")
+  
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("sop_documents")
+}
+
+model ReportDisclaimerTemplate {
+  id        String       @id @default(uuid())
+  name      String
+  content   String
+  isDefault Boolean      @default(false) @map("is_default")
+  isActive  Boolean      @default(true) @map("is_active")
+  
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  reports   TestReport[]
+
+  @@map("report_disclaimer_templates")
+}
+
+model NablScopeParameter {
+  id                     String    @id @default(uuid())
+  parameterId            String    @map("parameter_id")
+  nablCertificateNumber  String?   @map("nabl_certificate_number")
+  ulrNumber              String?   @map("ulr_number")
+  scopeDescription       String?   @map("scope_description")
+  validFrom              DateTime  @map("valid_from")
+  validTo                DateTime  @map("valid_to")
+  isActive               Boolean   @default(true) @map("is_active")
+  
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
+
+  parameter              Parameter @relation(fields: [parameterId], references: [id])
+
+  @@map("nabl_scope_parameters")
+}
+
+// ==========================================
+// 3. SAMPLE REGISTRATION & TESTING FLOW
+// ==========================================
+
+model SampleRegistration {
+  id                   String                 @id @default(uuid())
+  registrationNumber   String                 @unique @map("registration_number")
+  registrationType     String                 @map("registration_type") // Routine / NonRoutine
+  customerId           String?                @map("customer_id")
+  customerNameManual   String?                @map("customer_name_manual")
+  customerAddressId    String?                @map("customer_address_id")
+  customerContactId    String?                @map("customer_contact_id")
+  sampleTypeId         String                 @map("sample_type_id")
+  areaId               String                 @map("area_id")
+  projectId            String?                @map("project_id")
+  projectNameManual    String?                @map("project_name_manual")
+  numberOfSamples      Int                    @map("number_of_samples")
+  dateOfReceipt        DateTime               @map("date_of_receipt")
+  sampleConditionId    String                 @map("sample_condition_id")
+  testAdviceFilePath   String?                @map("test_advice_file_path")
+  sopFilePath          String?                @map("sop_file_path")
+  status               String                 // Draft / Registered / JobAllotted / ResultPending / etc.
+  remarks              String?
+  
+  cancelledAt          DateTime?              @map("cancelled_at")
+  cancelledBy          String?                @map("cancelled_by")
+  cancellationReason   String?                @map("cancellation_reason")
+  isDeleted            Boolean                @default(false) @map("is_deleted")
+  
+  createdAt            DateTime               @default(now()) @map("created_at")
+  updatedAt            DateTime               @updatedAt @map("updated_at")
+  createdBy            String?                @map("created_by")
+  updatedBy            String?                @map("updated_by")
+
+  // Relations
+  customer             Customer?              @relation(fields: [customerId], references: [id])
+  address              CustomerAddress?       @relation(fields: [customerAddressId], references: [id])
+  contact              CustomerContact?       @relation(fields: [customerContactId], references: [id])
+  sampleType           SampleType             @relation(fields: [sampleTypeId], references: [id])
+  area                 Area                   @relation(fields: [areaId], references: [id])
+  project              Project?               @relation(fields: [projectId], references: [id])
+  condition            SampleCondition        @relation(fields: [sampleConditionId], references: [id])
+  cancelledByUser      User?                  @relation("CancelledBy", fields: [cancelledBy], references: [id])
+  
+  items                SampleRegistrationItem[]
+  jobAllotments        JobAllotment[]
+  testReports          TestReport[]
+  sapSyncLogs          SapSyncLog[]
+
+  @@map("sample_registrations")
+  @@index([registrationNumber])
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+}
+
+model SampleRegistrationItem {
+  id                 String                       @id @default(uuid())
+  registrationId     String                       @map("registration_id")
+  usc                String                       @unique // Unique Sample Code
+  serialNumber       Int                          @map("serial_number")
+  originalSampleId   String?                      @map("original_sample_id")
+  status             String
+  isCancelled        Boolean                      @default(false) @map("is_cancelled")
+  cancelledAt        DateTime?                    @map("cancelled_at")
+  cancelledBy        String?                      @map("cancelled_by")
+  cancellationReason String?                      @map("cancellation_reason")
+  
+  createdAt          DateTime                     @default(now()) @map("created_at")
+  updatedAt          DateTime                     @updatedAt @map("updated_at")
+
+  registration       SampleRegistration           @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  qrCode             SampleQrCode?
+  parameters         SampleRegistrationParameter[]
+  jobItems           JobAllotmentItem[]
+  results            WorksheetResult[]
+  reportItems        TestReportItem[]
+
+  @@map("sample_registration_items")
+  @@index([usc])
+  @@index([status])
+}
+
+model SampleRegistrationParameter {
+  id           String                 @id @default(uuid())
+  sampleItemId String                 @map("sample_item_id")
+  parameterId  String                 @map("parameter_id")
+  isAdditional Boolean                @default(false) @map("is_additional")
+
+  sampleItem   SampleRegistrationItem @relation(fields: [sampleItemId], references: [id], onDelete: Cascade)
+  parameter    Parameter              @relation(fields: [parameterId], references: [id], onDelete: Cascade)
+
+  @@unique([sampleItemId, parameterId])
+  @@map("sample_registration_parameters")
+}
+
+model SampleQrCode {
+  id             String                 @id @default(uuid())
+  sampleItemId   String                 @unique @map("sample_item_id")
+  qrData         String                 @map("qr_data")
+  qrImagePath    String                 @map("qr_image_path")
+  generatedAt    DateTime               @default(now()) @map("generated_at")
+  printCount     Int                    @default(0) @map("print_count")
+  lastPrintedAt  DateTime?              @map("last_printed_at")
+
+  sampleItem     SampleRegistrationItem @relation(fields: [sampleItemId], references: [id], onDelete: Cascade)
+
+  @@map("sample_qr_codes")
+}
+
+// ==========================================
+// 4. JOB ALLOTMENT & WORKSHEET SYSTEM
+// ==========================================
+
+model JobAllotment {
+  id                String             @id @default(uuid())
+  jobNumber         String             @unique @map("job_number")
+  registrationId    String             @map("registration_id")
+  assignedChemistId String             @map("assigned_chemist_id")
+  allotmentDate     DateTime           @map("allotment_date")
+  status            String
+  remarks           String?
+  
+  isReverted        Boolean            @default(false) @map("is_reverted")
+  revertedAt        DateTime?          @map("reverted_at")
+  revertedBy        String?            @map("reverted_by")
+  revertReason      String?            @map("revert_reason")
+  
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+  createdBy         String?            @map("created_by")
+  updatedBy         String?            @map("updated_by")
+
+  registration      SampleRegistration @relation(fields: [registrationId], references: [id])
+  chemist           User               @relation(fields: [assignedChemistId], references: [id])
+  
+  items             JobAllotmentItem[]
+  worksheets        Worksheet[]
+
+  @@map("job_allotments")
+  @@index([jobNumber])
+  @@index([status])
+}
+
+model JobAllotmentItem {
+  id             String                 @id @default(uuid())
+  jobAllotmentId String                 @map("job_allotment_id")
+  sampleItemId   String                 @map("sample_item_id")
+  parameterId    String                 @map("parameter_id")
+  status         String
+
+  jobAllotment   JobAllotment           @relation(fields: [jobAllotmentId], references: [id], onDelete: Cascade)
+  sampleItem     SampleRegistrationItem @relation(fields: [sampleItemId], references: [id], onDelete: Cascade)
+  parameter      Parameter              @relation(fields: [parameterId], references: [id], onDelete: Cascade)
+  results        WorksheetResult[]
+
+  @@unique([jobAllotmentId, sampleItemId, parameterId])
+  @@map("job_allotment_items")
+}
+
+model Worksheet {
+  id               String            @id @default(uuid())
+  jobAllotmentId   String            @map("job_allotment_id")
+  parameterId      String            @map("parameter_id")
+  testMethodId     String            @map("test_method_id")
+  dateOfTesting    DateTime?         @map("date_of_testing")
+  detectionLimit   String?           @map("detection_limit")
+  status           String            // Draft / Saved / Completed / Submitted
+  internalRemarks  String?           @map("internal_remarks")
+  submittedAt      DateTime?         @map("submitted_at")
+  submittedBy      String?           @map("submitted_by")
+  
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+  createdBy        String?           @map("created_by")
+  updatedBy        String?           @map("updated_by")
+
+  jobAllotment     JobAllotment      @relation(fields: [jobAllotmentId], references: [id])
+  parameter        Parameter         @relation(fields: [parameterId], references: [id])
+  testMethod       TestMethod        @relation(fields: [testMethodId], references: [id])
+  submittedByUser  User?             @relation("SubmittedBy", fields: [submittedBy], references: [id])
+  
+  results          WorksheetResult[]
+  reviewRequests   ReviewRequest[]
+  approvalRequests ApprovalRequest[]
+  documents        ResultDocument[]
+
+  @@map("worksheets")
+  @@index([status])
+}
+
+model WorksheetResult {
+  id                 String                 @id @default(uuid())
+  worksheetId        String                 @map("worksheet_id")
+  sampleItemId       String                 @map("sample_item_id")
+  jobAllotmentItemId String                 @map("job_allotment_item_id")
+  resultValue        String?                @map("result_value")
+  isBdl              Boolean                @default(false) @map("is_bdl") // Below Detection Limit
+  detectionLimit     String?                @map("detection_limit")
+  unitId             String?                @map("unit_id")
+  mineralPhases      String?                @map("mineral_phases") // JSON String for XRD
+  remarks            String?
+  status             String
+  
+  createdAt          DateTime               @default(now()) @map("created_at")
+  updatedAt          DateTime               @updatedAt @map("updated_at")
+
+  worksheet          Worksheet              @relation(fields: [worksheetId], references: [id], onDelete: Cascade)
+  sampleItem         SampleRegistrationItem @relation(fields: [sampleItemId], references: [id], onDelete: Cascade)
+  jobAllotmentItem   JobAllotmentItem       @relation(fields: [jobAllotmentItemId], references: [id], onDelete: Cascade)
+  unit               UnitOfMeasurement?     @relation(fields: [unitId], references: [id])
+  documents          ResultDocument[]
+
+  @@map("worksheet_results")
+}
+
+model ResultDocument {
+  id                String           @id @default(uuid())
+  worksheetResultId String?          @map("worksheet_result_id")
+  worksheetId       String?          @map("worksheet_id")
+  documentType      String           @map("document_type") // Excel / Word / PDF / JPG
+  fileName          String           @map("file_name")
+  filePath          String           @map("file_path")
+  fileSize          Int              @map("file_size")
+  uploadedAt        DateTime         @default(now()) @map("uploaded_at")
+  uploadedBy        String           @map("uploaded_by")
+
+  worksheetResult   WorksheetResult? @relation(fields: [worksheetResultId], references: [id], onDelete: Cascade)
+  worksheet         Worksheet?       @relation(fields: [worksheetId], references: [id], onDelete: Cascade)
+
+  @@map("result_documents")
+}
+
+// ==========================================
+// 5. REVIEW & APPROVALS
+// ==========================================
+
+model ReviewRequest {
+  id             String            @id @default(uuid())
+  worksheetId    String            @map("worksheet_id")
+  reviewerId     String            @map("reviewer_id")
+  status         String            // Pending / Reviewed / Returned
+  reviewComments String?           @map("review_comments")
+  reviewedAt     DateTime?         @map("reviewed_at")
+  returnReason   String?           @map("return_reason")
+  returnedAt     DateTime?         @map("returned_at")
+  
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  worksheet      Worksheet         @relation(fields: [worksheetId], references: [id])
+  reviewer       User              @relation(fields: [reviewerId], references: [id])
+  approvals      ApprovalRequest[]
+
+  @@map("review_requests")
+  @@index([status])
+}
+
+model ApprovalRequest {
+  id               String        @id @default(uuid())
+  reviewRequestId  String        @map("review_request_id")
+  worksheetId      String        @map("worksheet_id")
+  approverId       String        @map("approver_id")
+  status           String        // Pending / Approved / Returned / Reverted
+  approvalComments String?       @map("approval_comments")
+  approvedAt       DateTime?     @map("approved_at")
+  returnReason     String?       @map("return_reason")
+  returnedAt       DateTime?     @map("returned_at")
+  revertedAt       DateTime?     @map("reverted_at")
+  revertReason     String?       @map("revert_reason")
+  
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  reviewRequest    ReviewRequest @relation(fields: [reviewRequestId], references: [id])
+  worksheet        Worksheet     @relation(fields: [worksheetId], references: [id])
+  approver         User          @relation(fields: [approverId], references: [id])
+
+  @@map("approval_requests")
+  @@index([status])
+}
+
+// ==========================================
+// 6. TEST REPORTS
+// ==========================================
+
+model TestReport {
+  id                   String                   @id @default(uuid())
+  urn                  String                   @unique // Unique Report Number
+  registrationId       String                   @map("registration_id")
+  reportType           String                   @map("report_type") // NABL / NonNABL
+  customerName         String                   @map("customer_name")
+  customerAddress      String                   @map("customer_address")
+  customerContact      String?                  @map("customer_contact")
+  samplingBy           String?                  @map("sampling_by")
+  dateOfReceipt        DateTime                 @map("date_of_receipt")
+  dateOfTestFrom       DateTime                 @map("date_of_test_from")
+  dateOfTestTo         DateTime                 @map("date_of_test_to")
+  dateOfIssue          DateTime                 @map("date_of_issue")
+  nablLogoPath         String?                  @map("nabl_logo_path")
+  ulrNumber            String?                  @map("ulr_number")
+  disclaimerId         String                   @map("disclaimer_id")
+  notes                String?
+  testedById           String                   @map("tested_by_id")
+  reviewedById         String                   @map("reviewed_by_id")
+  approvedById         String                   @map("approved_by_id")
+  approverDesignation  String?                  @map("approver_designation")
+  approverSignaturePath String?                 @map("approver_signature_path")
+  pdfFilePath          String?                  @map("pdf_file_path")
+  excelFilePath        String?                  @map("excel_file_path")
+  status               String                   // Generated / Downloaded / SAPSynced
+  downloadCount        Int                      @default(0) @map("download_count")
+  
+  createdAt            DateTime                 @default(now()) @map("created_at")
+  updatedAt            DateTime                 @updatedAt @map("updated_at")
+  createdBy            String?                  @map("created_by")
+  updatedBy            String?                  @map("updated_by")
+
+  registration         SampleRegistration       @relation(fields: [registrationId], references: [id])
+  disclaimer           ReportDisclaimerTemplate @relation(fields: [disclaimerId], references: [id])
+  testedByUser         User                     @relation("TestedBy", fields: [testedById], references: [id])
+  reviewedByUser       User                     @relation("ReviewedBy", fields: [reviewedById], references: [id])
+  approvedByUser       User                     @relation("ApprovedBy", fields: [approvedById], references: [id])
+  
+  items                TestReportItem[]
+  sapSyncLogs          SapSyncLog[]
+
+  @@map("test_reports")
+  @@index([urn])
+  @@index([status])
+}
+
+model TestReportItem {
+  id             String                 @id @default(uuid())
+  testReportId   String                 @map("test_report_id")
+  serialNumber   Int                    @map("serial_number")
+  sampleItemId   String                 @map("sample_item_id")
+  usc            String
+  parameterId    String                 @map("parameter_id")
+  parameterName  String                 @map("parameter_name")
+  testedValue    String                 @map("tested_value")
+  detectionLimit String?                @map("detection_limit")
+  unit           String?
+  testMethod     String?                @map("test_method")
+
+  testReport     TestReport             @relation(fields: [testReportId], references: [id], onDelete: Cascade)
+  sampleItem     SampleRegistrationItem @relation(fields: [sampleItemId], references: [id], onDelete: Cascade)
+  parameter      Parameter              @relation(fields: [parameterId], references: [id], onDelete: Cascade)
+
+  @@map("test_report_items")
+}
+
+// ==========================================
+// 7. INVENTORY MODULE
+// ==========================================
+
+model InventoryItem {
+  id                 String                 @id @default(uuid())
+  itemCode           String                 @unique @map("item_code")
+  name               String
+  category           String                 // Consumable / CriticalConsumable / CRM / General
+  description        String?
+  unitOfMeasurement  String                 @map("unit_of_measurement")
+  currentStock       Decimal                @default(0) @map("current_stock") @db.Decimal(18, 4)
+  minimumStockLevel  Decimal                @default(0) @map("minimum_stock_level") @db.Decimal(18, 4)
+  reorderLevel       Decimal?               @map("reorder_level") @db.Decimal(18, 4)
+  supplierName       String?                @map("supplier_name")
+  supplierContact    String?                @map("supplier_contact")
+  batchNumber        String?                @map("batch_number")
+  expiryDate         DateTime?              @map("expiry_date")
+  certificatePath    String?                @map("certificate_path")
+  location           String?
+  isActive           Boolean                @default(true) @map("is_active")
+  isDeleted          Boolean                @default(false) @map("is_deleted")
+  
+  createdAt          DateTime               @default(now()) @map("created_at")
+  updatedAt          DateTime               @updatedAt @map("updated_at")
+
+  transactions       InventoryTransaction[]
+
+  @@map("inventory_items")
+  @@index([itemCode])
+  @@index([category])
+}
+
+model InventoryTransaction {
+  id              String        @id @default(uuid())
+  inventoryItemId String        @map("inventory_item_id")
+  transactionType String        @map("transaction_type") // Inward / Outward / Adjustment
+  quantity        Decimal       @db.Decimal(18, 4)
+  previousStock   Decimal       @map("previous_stock") @db.Decimal(18, 4)
+  newStock        Decimal       @map("new_stock") @db.Decimal(18, 4)
+  referenceNumber String?       @map("reference_number")
+  remarks         String?
+  transactionDate DateTime      @map("transaction_date")
+  
+  createdAt       DateTime      @default(now()) @map("created_at")
+  createdBy       String        @map("created_by")
+
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  user            User          @relation(fields: [createdBy], references: [id])
+
+  @@map("inventory_transactions")
+}
+
+// ==========================================
+// 8. EQUIPMENT & CALIBRATION
+// ==========================================
+
+model Equipment {
+  id                       String              @id @default(uuid())
+  equipmentCode            String              @unique @map("equipment_code")
+  name                     String
+  make                     String?
+  model                    String?
+  serialNumber             String?             @map("serial_number")
+  location                 String?
+  department               String?
+  purchaseDate             DateTime?           @map("purchase_date")
+  warrantyStartDate        DateTime?           @map("warranty_start_date")
+  warrantyEndDate          DateTime?           @map("warranty_end_date")
+  calibrationRequired      Boolean             @default(false) @map("calibration_required")
+  calibrationFrequencyDays Int?                @map("calibration_frequency_days")
+  lastCalibrationDate      DateTime?           @map("last_calibration_date")
+  nextCalibrationDueDate   DateTime?           @map("next_calibration_due_date")
+  status                   String              // Active / UnderMaintenance / Decommissioned
+  isActive                 Boolean             @default(true) @map("is_active")
+  isDeleted                Boolean             @default(false) @map("is_deleted")
+  
+  createdAt                DateTime            @default(now()) @map("created_at")
+  updatedAt                DateTime            @updatedAt @map("updated_at")
+
+  calibrations             CalibrationRecord[]
+
+  @@map("equipment")
+  @@index([equipmentCode])
+  @@index([nextCalibrationDueDate])
+}
+
+model CalibrationRecord {
+  id                String    @id @default(uuid())
+  equipmentId       String    @map("equipment_id")
+  calibrationDate   DateTime  @map("calibration_date")
+  calibratedBy      String    @map("calibrated_by")
+  calibrationAgency String?   @map("calibration_agency")
+  certificateNumber String?   @map("certificate_number")
+  certificatePath   String?   @map("certificate_path")
+  nextDueDate       DateTime  @map("next_due_date")
+  result            String    // Pass / Fail / Conditional
+  remarks           String?
+  
+  createdAt         DateTime  @default(now()) @map("created_at")
+  createdBy         String    @map("created_by")
+
+  equipment         Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+
+  @@map("calibration_records")
+}
+
+// ==========================================
+// 9. QUALITY CONTROL
+// ==========================================
+
+model QualityTest {
+  id                  String     @id @default(uuid())
+  testType            String     @map("test_type") // Retest / Replicate / IntraLab / InterLab / BlindSample
+  referenceNumber     String     @unique @map("reference_number")
+  originalWorksheetId String?    @map("original_worksheet_id")
+  assignedChemistId   String     @map("assigned_chemist_id")
+  parameterId         String     @map("parameter_id")
+  sampleDescription   String?    @map("sample_description")
+  expectedValue       String?    @map("expected_value")
+  actualValue         String?    @map("actual_value")
+  deviation           String?
+  status              String     // Created / Assigned / ResultEntered / Reviewed / Approved
+  reviewerId          String?    @map("reviewer_id")
+  approverId          String?    @map("approver_id")
+  comments            String?
+  reportPath          String?    @map("report_path")
+  
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
+  createdBy           String?    @map("created_by")
+  updatedBy           String?    @map("updated_by")
+
+  parameter           Parameter  @relation(fields: [parameterId], references: [id])
+
+  @@map("quality_tests")
+}
+
+// ==========================================
+// 10. SYSTEM INFRASTRUCTURE & SUPPORT
+// ==========================================
+
+model EmailTemplate {
+  id               String     @id @default(uuid())
+  code             String     @unique
+  name             String
+  subject          String
+  bodyHtml         String     @map("body_html")
+  dynamicVariables String?    @map("dynamic_variables") // JSON array of variables
+  isActive         Boolean    @default(true) @map("is_active")
+  
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+  
+  logs             EmailLog[]
+
+  @@map("email_templates")
+}
+
+model EmailLog {
+  id           String         @id @default(uuid())
+  templateId   String?        @map("template_id")
+  toEmail      String         @map("to_email")
+  ccEmail      String?        @map("cc_email")
+  subject      String
+  body         String
+  status       String         // Pending / Sent / Failed
+  errorMessage String?        @map("error_message")
+  sentAt       DateTime?      @map("sent_at")
+  retryCount   Int            @default(0) @map("retry_count")
+  createdAt    DateTime       @default(now()) @map("created_at")
+
+  template     EmailTemplate? @relation(fields: [templateId], references: [id])
+
+  @@map("email_logs")
+  @@index([status])
+}
+
+model Notification {
+  id            String    @id @default(uuid())
+  userId        String    @map("user_id")
+  title         String
+  message       String
+  module        String?
+  referenceId   String?   @map("reference_id")
+  referenceType String?   @map("reference_type")
+  linkUrl       String?   @map("link_url")
+  isRead        Boolean   @default(false) @map("is_read")
+  readAt        DateTime? @map("read_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+  @@index([userId, isRead])
+}
+
+model SapSyncLog {
+  id                 String             @id @default(uuid())
+  syncType           String             @map("sync_type") // FetchSample / PushResult
+  registrationId     String?            @map("registration_id")
+  testReportId       String?            @map("test_report_id")
+  sapDocumentNumber  String?            @map("sap_document_number")
+  requestPayload     String?            @map("request_payload")
+  responsePayload    String?            @map("response_payload")
+  status             String             // Pending / Synced / Failed / Retried / Cancelled
+  errorMessage       String?            @map("error_message")
+  retryCount         Int                @default(0) @map("retry_count")
+  maxRetries         Int                @default(3) @map("max_retries")
+  syncedAt           DateTime?          @map("synced_at")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  createdBy          String?            @map("created_by")
+
+  registration       SampleRegistration? @relation(fields: [registrationId], references: [id])
+  testReport         TestReport?        @relation(fields: [testReportId], references: [id])
+
+  @@map("sap_sync_logs")
+  @@index([status])
+}
+
+model SupportTicket {
+  id               String          @id @default(uuid())
+  ticketNumber     String          @unique @map("ticket_number")
+  category         String          // DataEntryError, ValidationCheck, ReportEnhancement, etc.
+  severity         String          // S1, S2, S3, S4
+  subject          String
+  description      String
+  reportedById     String          @map("reported_by_id")
+  assignedToId     String?         @map("assigned_to_id")
+  status           String          // Open / Assigned / InProgress / WaitingForUser / Resolved / Closed
+  prioritySlaHours Int             @map("priority_sla_hours")
+  slaDueAt         DateTime        @map("sla_due_at")
+  isSlaBreached    Boolean         @default(false) @map("is_sla_breached")
+  resolvedAt       DateTime?       @map("resolved_at")
+  closedAt         DateTime?       @map("closed_at")
+  
+  createdAt        DateTime        @default(now()) @map("created_at")
+  updatedAt        DateTime        @updatedAt @map("updated_at")
+  createdBy        String?         @map("created_by")
+  updatedBy        String?         @map("updated_by")
+
+  reportedByUser   User            @relation("ReportedBy", fields: [reportedById], references: [id])
+  assignedByUser   User?           @relation("AssignedTo", fields: [assignedToId], references: [id])
+  comments         TicketComment[]
+
+  @@map("support_tickets")
+  @@index([ticketNumber])
+  @@index([status])
+}
+
+model TicketComment {
+  id             String        @id @default(uuid())
+  ticketId       String        @map("ticket_id")
+  comment        String
+  attachmentPath String?       @map("attachment_path")
+  isInternal     Boolean       @default(false) @map("is_internal")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  createdById    String        @map("created_by_id")
+
+  ticket         SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user           User          @relation(fields: [createdById], references: [id])
+
+  @@map("ticket_comments")
+}
+
+model ChangeRequest {
+  id                    String    @id @default(uuid())
+  crNumber              String    @unique @map("cr_number")
+  changeType            String    @map("change_type") // BugFix / InterfaceChange / etc.
+  title                 String
+  description           String
+  requestedById         String    @map("requested_by_id")
+  approvedById          String?   @map("approved_by_id")
+  status                String    // Submitted / Approved / InDevelopment / UAT / Deployed
+  effortEstimationHours Decimal?  @map("effort_estimation_hours") @db.Decimal(8, 2)
+  developmentStatus     String?   @map("development_status")
+  uatStatus             String?   @map("uat_status")
+  deploymentStatus      String?   @map("deployment_status")
+  documentationPath     String?   @map("documentation_path")
+  
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+  createdBy             String?   @map("created_by")
+  updatedBy             String?   @map("updated_by")
+
+  requestedByUser       User      @relation("RequestedBy", fields: [requestedById], references: [id])
+  approvedByUser        User?     @relation("ApprovedBy", fields: [approvedById], references: [id])
+
+  @@map("change_requests")
+  @@index([crNumber])
+}
+
+model Document {
+  id               String   @id @default(uuid())
+  documentCategory String   @map("document_category") // TestAdvice / SOP / ExcelTemplate / etc.
+  title            String
+  description      String?
+  fileName         String   @map("file_name")
+  filePath         String   @map("file_path")
+  fileType         String   @map("file_type")
+  fileSize         Int      @map("file_size")
+  version          String?
+  referenceModule  String?  @map("reference_module")
+  referenceId      String?  @map("reference_id")
+  tags             String?
+  uploadedById     String   @map("uploaded_by_id")
+  uploadedAt       DateTime @default(now()) @map("uploaded_at")
+  isActive         Boolean  @default(true) @map("is_active")
+  isDeleted        Boolean  @default(false) @map("is_deleted")
+
+  user             User     @relation(fields: [uploadedById], references: [id])
+
+  @@map("documents")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?  @map("user_id")
+  userName   String   @map("user_name")
+  userRole   String   @map("user_role")
+  action     String
+  module     String
+  entityName String   @map("entity_name")
+  recordId   String   @map("record_id")
+  oldValues  String?  @map("old_values") // JSON
+  newValues  String?  @map("new_values") // JSON
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user       User?    @relation(fields: [userId], references: [id])
+
+  @@map("audit_logs")
+  @@index([userId])
+  @@index([createdAt(sort: Desc)])
+}
+
+model SystemSetting {
+  id           String    @id @default(uuid())
+  settingKey   String    @unique @map("setting_key")
+  settingValue String    @map("setting_value")
+  settingType  String    @map("setting_type") // String / Number / Boolean / JSON
+  description  String?
+  updatedAt    DateTime? @updatedAt @map("updated_at")
+  updatedBy    String?   @map("updated_by")
+
+  @@map("system_settings")
+  @@index([settingKey])
+}
