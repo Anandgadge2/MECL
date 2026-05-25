@@ -115,8 +115,12 @@ export default function LoginPage() {
               A+
             </button>
             <span className="text-slate-700">|</span>
-            <Accessibility className="h-3.5 w-3.5 text-slate-400 cursor-pointer hover:text-white" title="Accessibility Options" />
-            <Volume2 className="h-3.5 w-3.5 text-slate-400 cursor-pointer hover:text-white" title="Screen Reader Screen" />
+            <span title="Accessibility Options">
+              <Accessibility className="h-3.5 w-3.5 text-slate-400 cursor-pointer hover:text-white" />
+            </span>
+            <span title="Screen Reader Screen">
+              <Volume2 className="h-3.5 w-3.5 text-slate-400 cursor-pointer hover:text-white" />
+            </span>
           </div>
           <div className="flex items-center gap-1 cursor-pointer hover:text-white">
             <span className="font-bold text-[10px]">ENGLISH</span>
